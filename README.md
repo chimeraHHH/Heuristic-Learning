@@ -89,9 +89,9 @@ python stress.py my_policy.py --conditions nominal push_0.5 --drops 32 --seed 0
 
 开发时用 `--seed 0` 开始的落笔。默认的 128 次（种子 845230 起）只用来报成绩，不要拿来调参。
 
-## 已经试过的两种改法
+## 已经试过的三种改法
 
-### 只调参数：`refit.py`
+### 只调参数
 
 程序结构不动，只搜索 45 个数：每个关节的偏移和摆幅，再加一个节拍快慢。
 
@@ -100,11 +100,31 @@ python stress.py my_policy.py --conditions nominal push_0.5 --drops 32 --seed 0
 | `friction_0.3_0.1` | 0/128（0%） | 24/128（19%，区间 13–26%） | 121 秒 |
 | `multiccd` | 15/128（12%） | 11/128（9%，区间 5–15%） | 244 秒 |
 
-低摩擦能救回一部分。换接触算法没有提升，但搜索时每次只看 12 秒（`refit.py` 里的 `SECONDS`），而这个条件下一半的笔是 13.7 秒以后才掉的，所以也不能断定调参数没用。每个条件只搜过一次。搜索用的落笔和考核的 128 次不重叠。
+低摩擦能救回一部分。换接触算法没有提升，但搜索时每次只看 12 秒，而这个条件下一半的笔是 13.7 秒以后才掉的，所以也不能断定调参数没用。每个条件只搜过一次。搜索用的落笔和考核的 128 次不重叠。
+
+这两次用的是旧脚本 `refit.py`（在提交 `ff4fd3f` 里）。它已经并入下面的 `repair.py`，加 `--numbers-only` 就是只调参数。
+
+### 让大模型改写程序：`repair.py`
+
+程序在新条件下失败后开始计时。大模型读到失败情况，直接改写程序；它写的时候，电脑同时在给目前最好的版本调参数。开发用的 96 次落笔过了 75%，才算修好；10 分钟到了就停。最后在另外 128 次落笔上考核。
+
+| 条件 | 原程序 | 修完后 | 用时 | 修好了吗 |
+|---|---|---|---|---|
+| `look_-45deg` | 3/128（2%） | 106/128（83%） | 84 秒 | 是 |
+| `friction_1.1_0.45` | 6/128（5%） | 81/128（63%，区间 55–71%） | 608 秒 | 没有，10 分钟内没到 75% |
+
+- **这只是试跑**：每个条件只跑过一次，`look_-45deg` 用的还是工具的早期版本。
+- **高摩擦那次，功劳不全是大模型的。** 单给原程序调 68 秒参数，开发用的落笔就从 1/48 升到 25/48。大模型的改写加调参最高到 34/48。同样 10 分钟只调参数能到多少，还没有测。
+- **原因一次说对，一次说错。** `look_-45deg` 它看出是第一眼的朝向偏了 45°，改成接笔前多看几眼。`friction_1.1_0.45` 它猜是抓不住或一直受干扰，其实是摩擦变大。
+
+需要装好并登录 Claude Code 命令行：
 
 ```bash
-python refit.py friction_0.3_0.1
+python repair.py friction_1.1_0.45 --out runs/high_friction
+python repair.py friction_1.1_0.45 --out runs/high_friction_numbers --numbers-only
 ```
+
+大模型写的程序会先检查再运行，但那只拦得住写错的代码，不是安全沙箱。
 
 ### 加一个反馈：`policies/phase_feedback.py`
 
@@ -145,11 +165,13 @@ GAIN=0.03 python stress.py policies/phase_feedback.py --conditions push_0.5
 |---|---|
 | `pen_sim.py` | 场景参数、落笔、带噪读数、推笔和评分 |
 | `stress.py` | 测试条件和命令行入口 |
-| `refit.py` | 只调参数的修复 |
+| `repair.py`、`briefing.py` | 让大模型改写失败的程序，以及发给它的说明 |
+| `policies/adjustable.py` | 把原程序改成 46 个可调的数，默认值与原程序完全相同 |
+| `policies/readable.py`、`original_loop.py` | 原程序的易读写法，以及从 `original/` 里取出数值表 |
 | `policies/phase_feedback.py` | 带反馈的策略示例 |
 | `scene/dex5s_pen.xml` | 手和笔的 MuJoCo 模型 |
 | `scene/build_from_unitree.py` | 从宇树公开仓库重新生成上面的模型 |
 | `results/` | 每一次落笔的结果，以及调参结果 |
-| `tests/` | `pytest -q`，约 20 秒 |
+| `tests/` | `pytest -q`，约 40 秒 |
 
 手的模型和推笔干扰来自[宇树的转笔仓库](https://github.com/unitreerobotics/unitree_dex5s_pen_spin)，许可证（BSD-3）在 `scene/LICENSE`。

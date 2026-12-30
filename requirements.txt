@@ -1,4 +1,4 @@
 mujoco==3.15.0
 numpy==2.2.6
-cma==4.6.0  # refit.py only
+cma==4.6.0  # repair.py only
 pytest

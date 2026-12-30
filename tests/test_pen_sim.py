@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pen_sim import JOINTS, Camera, PenSim, Pushes, load_policy, release  # noqa: E402
-from refit import tuned  # noqa: E402
 from stress import CONDITIONS, FIRST_SEED, ORIGINAL, random_physics, wilson  # noqa: E402
 
 HIS_EVALUATOR = ORIGINAL.with_name("eval.py")
@@ -124,10 +123,9 @@ def test_same_score_as_the_original_evaluator(seed):
 
 
 @needs_original
-def test_variants_without_correction_equal_the_original(monkeypatch):
+def test_feedback_with_gain_zero_equals_the_original(monkeypatch):
     monkeypatch.setenv("GAIN", "0")
     original, sim = load_policy(ORIGINAL), PenSim()
     feedback = load_policy(ROOT / "policies" / "phase_feedback.py")
-    refitted = tuned(original, np.zeros(2 * JOINTS + 1))
     for seed in (0, 3):
-        assert sim.run(original, seed) == sim.run(feedback, seed) == sim.run(refitted, seed)
+        assert sim.run(original, seed) == sim.run(feedback, seed)

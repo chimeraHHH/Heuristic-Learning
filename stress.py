@@ -7,6 +7,7 @@
 import argparse
 import csv
 import os
+from functools import lru_cache
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -59,13 +60,21 @@ def random_physics(seed):
     )
 
 
+@lru_cache(maxsize=1)
+def simulator(condition):
+    return PenSim(**{key: v for key, v in CONDITIONS[condition].items() if key not in ("push", "look_error")})
+
+
+def run_drop(play, condition, seed, seconds=60):
+    """Run one drop under a named condition."""
+    options = {key: v for key, v in CONDITIONS[condition].items() if key in ("push", "look_error")}
+    sim = PenSim(**random_physics(seed)) if condition == "randomized" else simulator(condition)
+    return sim.run(play, seed, seconds, **options)
+
+
 def one_drop(job):
     policy, condition, seed = job
-    physics = dict(CONDITIONS[condition])
-    options = {key: physics.pop(key) for key in ("push", "look_error") if key in physics}
-    if physics.pop("randomized", False):
-        physics = random_physics(seed)
-    return PenSim(**physics).run(load_policy(policy), seed, **options)
+    return run_drop(load_policy(policy), condition, seed)
 
 
 def wilson(passed, total, z=1.96):
