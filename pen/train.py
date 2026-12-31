@@ -1,13 +1,14 @@
-"""Find the numbers in spin.py: how to catch the pen, how to centre it and where to enter the loop, for each pen angle.
+"""Find the numbers in spin.py: how to catch the pen, how to centre it, where to enter the loop, and the loop itself.
 
     python pen/train.py wait      try the eight poses of the original loop as waiting poses (1 minute)
     python pen/train.py centre    tune the centring poses and the entry into the loop
-    python pen/train.py loop      adjust the poses of the loop so that fewer spinning pens are lost
     python pen/train.py catch     tune the catching poses and the aim, on the drops that fail
+    python pen/train.py loop      change the loop so that fewer spinning pens are lost, on pens in trouble
     python pen/train.py test      estimate the score on fresh drops
 
-Run them in this order; `centre` and `catch` can be repeated. The numbers are kept in numbers.json; pack.py turns
-them into spin.py. --only 0 3 works on some sectors (or loop poses) only, --minutes sets the time for each.
+Run them in this order; all but `wait` can be repeated. The numbers are kept in numbers.json; pack.py turns them
+into spin.py. --only 0 3 works on some sectors only, --minutes sets the time for each sector, or for the loop.
+The numbers in numbers.json were found with earlier versions of these steps, not in one run of this script.
 
 The loop starts as Weng's eight poses. The pen angle is split into eight sectors of 22.5 degrees (both ends of
 the pen are alike, so 180 degrees are enough). For each sector the hand first holds the catching pose, then the
@@ -200,6 +201,14 @@ def failures(orbit, loop, s, recipe, seed, n):
     return (orbit.distance(out, path, np.full(len(start), recipe.row - WAIT), ticks) >= LOST).mean()
 
 
+def turned(quat, most, rng):
+    """Small random rotations"""
+    a, b, c = rng.normal(0, most / 2, (3, len(quat)))
+    w, x, y, z = quat.T
+    out = np.stack((w - a * x - b * y - c * z, x + a * w + b * z - c * y, y + b * w + c * x - a * z, z + c * w + a * y - b * x), 1)
+    return out / np.linalg.norm(out, axis=1)[:, None]
+
+
 def tune_centre(numbers, s, orbit, rng, minutes, seed):
     """Tunes the centring pose and the entry row. The first time the catching pose is the same pose; later it
     stays as it is, and the settled pens get extra scatter so that the pick-up becomes tolerant."""
@@ -297,7 +306,8 @@ def first_aim(now, s, rng, gain=0.3):
     change of the joints that carries the pen back by `gain`."""
     start, _, thick = drops_in(s, 1500, rng)
     push = rng.normal(0, 0.04, (len(start), JOINTS))
-    (out, a), (moved, b) = (rollout(start, [now._replace(aim=p).intro(1) for p in pushes], WAIT, thick, final=True) for pushes in (0 * push, push))
+    still, shaken = ([now._replace(aim=p).intro(1) for p in pushes] for pushes in (0 * push, push))
+    (out, a), (moved, b) = (rollout(start, plans, WAIT, thick, final=True) for plans in (still, shaken))
     shift = ((b - a)[:, 22] * np.sin(heading(s)) + (b - a)[:, 23] * np.cos(heading(s))) * 100
     fine = (np.minimum(out[:, 0], moved[:, 0]) >= WAIT / 50) & (abs(shift) < 0.8)
     slope = np.linalg.lstsq(push[fine], shift[fine], rcond=None)[0]
@@ -326,7 +336,8 @@ def tune_catch(numbers, s, orbit, rng, minutes, seed):
         start, offset, thick, failed, risk = (np.concatenate(v) for v in zip(*known))
         rest = np.flatnonzero(~failed)
         risky = rest[np.argsort(-risk[rest])[: len(rest) // 5]]
-        groups = [rng.choice(group, min(n, len(group)), replace=False) for group, n in ((np.flatnonzero(failed), 40), (risky, 55), (rest, 55))]
+        kinds = (np.flatnonzero(failed), 40), (risky, 55), (rest, 55)
+        groups = [rng.choice(group, min(n, len(group)), replace=False) for group, n in kinds]
         pick, k = np.concatenate(groups), len(points)
         out, end = rollout(np.tile(start[pick], (k, 1)), [recipe(x).intro(o) for x in points for o in offset[pick]], WAIT,
                            np.tile(thick[pick], k), final=True)
@@ -367,59 +378,109 @@ class UsualPath:
         return np.stack((x * c + y * s, y * c - x * s, z, np.degrees(np.angle(np.exp(2j * yaw)) / 2), tilt), -1)
 
 
-def turned(quat, most, rng):
-    """Small random rotations"""
-    a, b, c = rng.normal(0, most / 2, (3, len(quat)))
-    w, x, y, z = quat.T
-    out = np.stack((w - a * x - b * y - c * z, x + a * w + b * z - c * y, y + b * w + c * x - a * z, z + c * w + a * y - b * x), 1)
-    return out / np.linalg.norm(out, axis=1)[:, None]
+def usual_path(numbers, rng, n=600, ticks=600):
+    """Measured on the 16 mm pen, between 6 and 12 seconds after the release"""
+    start, eyes = random_drops(n, rng)
+    out, path = rollout(start, plans_of(numbers, eyes, ticks - WAIT), ticks, trace=ticks)
+    rows = (np.array(numbers["start"])[sector(eyes)][:, None] + 1 + np.arange(ticks) - WAIT) % 48
+    fine = out[:, 0] >= ticks / 50
+    return UsualPath(path[fine, ticks // 2:], rows[fine, ticks // 2:])
 
 
-def tune_loop(numbers, p, orbit, rng, minutes, seed):
-    """Tunes pose p of the loop. Just before this pose, spinning pens are slid along themselves, tilted and
-    pushed. Half a turn later they should be back on the usual path, and no finger may have thrown them up."""
-    loop, begin, ticks = np.array(numbers["loop"]), (6 * p - 2) % 48, 52
-    start, eyes = random_drops(1400, rng)
-    thick = np.arange(1400) % 2
-    until = WAIT + 240 + (begin - np.array(numbers["start"])[sector(eyes)]) % 48
+def spinning(numbers, usual, rng, n=800, turns=8):
+    """Pens in the steady spin, n of each thickness, at row 24 of the loop and at row 18 of the next half turn"""
+    start, eyes = random_drops(2 * n, rng)
+    thick, loop = np.arange(2 * n) % 2, numbers["loop"]
+    until = WAIT + 240 + (24 - np.array(numbers["start"])[sector(eyes)]) % 48
     out, end = rollout(start, plans_of(numbers, eyes, 336), until, thick, final=True)
-    up = out[:, 0] >= until / 50
-    end, thick = end[up], thick[up]
-    out, path = rollout(end[:, :29], [spin(loop, begin, 48)] * len(end), 48, thick, speed=end[:, 29:], trace=48)
-    rows = (begin + 1 + np.arange(ticks)) % 48
-    fine = out[:, 0] >= 0.96
-    usual = UsualPath(path[fine], np.tile(rows[:48], (fine.sum(), 1)))
+    found = {24: [], 18: []}
+    for _ in range(turns):
+        for row, ticks in ((24, 42), (18, 6)):
+            up = out[:, 0] >= until / 50
+            end, thick, until = end[up], thick[up], ticks
+            found[row].append((end, thick, usual(end[:, 22:29], np.full(len(end), row))))
+            out, end = rollout(end[:, :29], [spin(loop, row, ticks)] * len(end), ticks, thick, speed=end[:, 29:], final=True)
+    return ([np.concatenate(v) for v in zip(*found[row])] for row in (24, 18))
 
-    end, thick = np.concatenate((end, end)), np.concatenate((thick, thick))
-    n = len(end)
-    end[:, 22:25] += axis(end[:, 25:29]) * rng.normal(0, 0.011, (n, 1))
-    end[:, 22:24] += rng.normal(0, 0.0015, (n, 2))
-    end[:, 25:29] = turned(end[:, 25:29], np.radians(3), rng)
-    end[:, 51:54] += rng.normal(0, 0.04, (n, 3))
-    end[:, 54:57] += rng.normal(0, 0.5, (n, 3))
 
-    def cost(poses, pick):
-        plans = []
-        for pose in poses:
-            changed = loop.copy()
-            changed[p] = pose
-            plans += [spin(changed, begin, ticks)] * len(pick)
-        k = len(poses)
-        out, path = rollout(np.tile(end[pick, :29], (k, 1)), plans, ticks, np.tile(thick[pick], k),
-                            speed=np.tile(end[pick, 29:], (k, 1)), trace=ticks)
+class Group(NamedTuple):
+    """Pens in one kind of trouble, all at the same row of the loop. After `ticks` they should be on the usual path."""
+
+    state: np.ndarray
+    thick: np.ndarray
+    row: int
+    ticks: int
+    share: float  # of the practice, and weight in the sum
+
+    def cost(self, loops, pick, usual):
+        """loops: one for each picked pen. 0: on the usual path, 6: on the floor."""
+        state, rows = self.state[pick], (self.row + 1 + np.arange(self.ticks)) % 48
+        out, path = rollout(state[:, :29], [spin(loop, self.row, self.ticks) for loop in loops], self.ticks, self.thick[pick],
+                            speed=state[:, 29:], trace=self.ticks)
         far = usual(path, np.tile(rows, (len(path), 1)))
-        off = ((far[:, -1] / [9, 3, 3, 6, 5]) ** 2).sum(1)
-        thrown = np.clip((far[..., 2].max(1) - 4) / 12, 0, 1)
-        return np.where(out[:, 0] < ticks / 50, 1.6, off / (off + 4) + 0.6 * thrown).reshape(k, -1)
+        end = abs(far[:, -1])
+        slid = abs(far[:, -1 - 48 * np.arange(self.ticks // 48), 0])
+        off = np.clip(np.exp((slid - 16) / 4) - np.exp(-1.5), 0, 4).mean(1)  # nothing up to 10 mm, 1 at about 17 mm
+        askew = np.minimum((np.maximum(end - [99, 4, 99, 12, 8], 0) / [1, 4, 1, 10, 8]) ** 2, 2).sum(1)
+        thrown = 2 * np.clip((far[..., 2].max(1) - 10) / 10, 0, 1)
+        return np.where(out[:, 0] < self.ticks / 50, 6, off + askew + thrown)
 
-    order = rng.permutation(n)
-    fixed, rest = order[:600], order[600:]
-    new = search(lambda poses: cost(poses, rng.choice(rest, 90, replace=False)).mean(1), lambda x: cost([x], fixed).mean(),
-                 loop[p], 0.016, minutes, seed, popsize=16, every=6)
-    before, after = cost([loop[p], new], order[-600:]).mean(1)
-    print(f"    cost on other pens: {before:.3f} -> {after:.3f}")
-    if after < before:
-        numbers["loop"][p] = new.round(4).tolist()
+
+def troubles(numbers, usual, rng):
+    """Ordinary pens, and the four kinds of pens that are lost more often than others"""
+    (state, thick, far), (late, late_thick, late_far) = spinning(numbers, usual, rng)
+    groups, near = {}, abs(far[:, 0]) < 12
+    for k, name in enumerate(("16 mm", "17.6 mm")):
+        here = near & (thick == k)
+        groups[f"ordinary, {name}"] = Group(state[here], thick[here], 24, 48, 0.22)
+        slid, along = state[here].copy(), axis(state[here][:, 25:29])
+        side = np.sign(along[:, 0] * np.cos(usual.middle[24, 3]) + along[:, 1] * np.sin(usual.middle[24, 3]))
+        goal = rng.choice([-1, 1], len(slid)) * rng.uniform(13, 27, len(slid))
+        slid[:, 22:25] += along * (side * (goal - far[here][:, 0]) / 1000)[:, None]
+        groups[f"slid by 13 to 27 mm, {name}"] = Group(slid, thick[here], 24, 96, 0.13)
+    lag = np.where((late_far[:, 1] < 0) & (late_far[:, 3] < 0), -late_far[:, 1] / 3 - late_far[:, 3] / 8, 0)
+    last = np.argsort(-lag)[: len(lag) // 20]
+    groups["behind the hand"] = Group(late[last], late_thick[last], 18, 54, 0.1)
+    start, eyes = random_drops(7000, rng)
+    thick = np.arange(len(start)) % 2
+    until = WAIT + (24 - np.array(numbers["start"])[sector(eyes)]) % 48
+    out, end = rollout(start, plans_of(numbers, eyes, 48), until, thick, final=True)
+    up = out[:, 0] >= until / 50
+    caught = Group(end[up], thick[up], 24, 48, 0.2)
+    danger = caught.cost([numbers["loop"]] * up.sum(), np.arange(up.sum()), usual) > 0.8
+    groups["badly caught"] = Group(caught.state[danger], caught.thick[danger], 24, 96, 0.2)
+    return groups
+
+
+def tune_loop(numbers, usual, rng, minutes, pairs=200, pens=50):
+    """Changes all eight poses at once. Each step tries many small random changes, each of them forwards and
+    backwards on the same pens, and goes a little way along the average of those that helped, if that helps other pens too."""
+    deadline = monotonic() + 60 * minutes
+    groups, loop, slope = troubles(numbers, usual, rng), np.array(numbers["loop"]), 0
+    now = {name: g.cost([loop] * 1200, rng.integers(0, len(g.state), 1200), usual).mean() for name, g in groups.items()}
+    print("    cost now: " + ", ".join(f"{name} {v:.2f}" for name, v in now.items()), flush=True)
+    while monotonic() < deadline:
+        change, gain = STEP * rng.choice([-1, 0, 0, 1], (pairs, 8, JOINTS)), np.zeros(pairs)
+        for name, g in groups.items():
+            each = max(round(g.share * pens), 1)
+            pick, which = rng.integers(len(g.state) // 3, len(g.state), pairs * each), np.repeat(np.arange(pairs), each)
+            there, back = (g.cost(on_grid(loop) + sign * change[which], pick, usual) for sign in (1, -1))
+            gain += g.share / now[name] * (back - there).reshape(pairs, each).mean(1)
+        slope = 0.5 * slope + np.einsum("i,ijk->jk", gain, change)
+        steps = [loop + size * slope / np.sqrt((slope**2).mean()) for size in (0, 0.004, 0.008, 0.013)]
+        total, spread = np.zeros(4), np.zeros(4)
+        for name, g in groups.items():
+            n = int(2000 * g.share)
+            pick = rng.integers(0, len(g.state) // 3, n)
+            costs = np.array([g.cost([on_grid(step)] * n, pick, usual) for step in steps]) / now[name]
+            total += g.share * costs.mean(1)
+            spread += g.share**2 * (costs - costs[0]).var(1) / n
+        best = int((total - total[0]).argmin())
+        better = best > 0 and total[best] - total[0] < -0.8 * spread[best] ** 0.5
+        print(f"    relative cost of steps 0, .004, .008, .013 rad: {total.round(3)}{', taken' if better else ''}", flush=True)
+        if better:
+            loop = steps[best]
+            numbers["loop"] = loop.round(4).tolist()
 
 
 def test(numbers, first=2_500_000, n=2048, seconds=12):
@@ -437,13 +498,14 @@ def test(numbers, first=2_500_000, n=2048, seconds=12):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=("wait", "centre", "catch", "loop", "test"))
-    parser.add_argument("--only", type=int, nargs="+", default=list(range(SECTORS)), help="sectors, or poses of the loop")
-    parser.add_argument("--minutes", type=float, default=6.0, help="search time for each sector or pose")
+    parser.add_argument("--only", type=int, nargs="+", default=list(range(SECTORS)), help="sectors")
+    parser.add_argument("--minutes", type=float, default=6.0, help="search time for each sector, or for the loop")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--file", type=Path, default=NUMBERS)
     args = parser.parse_args()
     if args.step == "test":
-        return test(json.loads(args.file.read_text()))
+        test(json.loads(args.file.read_text()))
+        return
     original = original_loop()
     orbit = Orbit(original, np.random.default_rng(1))
     if args.step == "wait":
@@ -457,13 +519,19 @@ def main():
         aim = np.zeros((SECTORS, JOINTS)).tolist()
         numbers = {"start": [6 * p for p in best], "catch": poses, "centre": poses, "aim": aim, "loop": original.tolist()}
         args.file.write_text(json.dumps(numbers))
-        return print("first choice for each sector:", best)
+        print("first choice for each sector:", best)
+        return
     numbers = json.loads(args.file.read_text())
-    tune = {"centre": tune_centre, "catch": tune_catch, "loop": tune_loop}[args.step]
-    for i in args.only:
-        print(f"{'pose' if args.step == 'loop' else 'sector'} {i}", flush=True)
-        seed = 100 * args.seed + i
-        tune(numbers, i, orbit, np.random.default_rng(seed), args.minutes, seed)
+    if args.step == "loop":
+        rng = np.random.default_rng(args.seed)
+        tune_loop(numbers, usual_path(numbers, rng), rng, args.minutes)
+        args.file.write_text(json.dumps(numbers))
+        return
+    tune = {"centre": tune_centre, "catch": tune_catch}[args.step]
+    for s in args.only:
+        print(f"sector {s}", flush=True)
+        seed = 100 * args.seed + s
+        tune(numbers, s, orbit, np.random.default_rng(seed), args.minutes, seed)
         args.file.write_text(json.dumps(numbers))
 
 

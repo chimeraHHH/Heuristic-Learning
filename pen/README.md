@@ -26,15 +26,15 @@ Or copy `spin.py` into his repository and run `python unitree/eval.py unitree/sp
 
 ## How it works
 
-The spinning was never the problem. The start was: @@WHEN@@ The original begins its loop while the pen is still falling, and whether that works depends on how the pen happens to land.
+The main problem was never the spinning. It was the start: of the 17 public drops the original fails, 14 hit the floor within 1.3 seconds and none after 7. It begins its loop while the pen is still falling, and whether that works depends on how the pen happens to land.
 
 This program brings the pen to rest first:
 
-1. **Catch** (0.48 s). The angle of the pen picks one of eight poses. @@LEAN@@
+1. **Catch** (0.48 s). The angle of the pen picks one of eight poses. The fingers also reach a little toward the side on which the pen was seen.
 2. **Centre** (0.48 s). A second pose moves the pen toward the middle and lays it down the same way every time.
 3. **Spin.** The loop starts at the row that fits this place and repeats: eight poses of 0.12 s, half a turn of the pen per round.
 
-The loop is his, with small changes to five of the eight poses (at most @@MOVED@@ rad in any joint). A pen that had slid along itself was sometimes hit by a finger and thrown up, always in the same pose. @@HAZARD@@
+The loop is his, with small changes to all eight poses (at most @@MOVED@@ rad in any joint). Once the start worked, pens lost in mid-spin became a third of the failures, and nearly all of them went the same way: the pen slides along itself until one end tips off the hand. The changed poses pull it back sooner. @@HAZARD@@
 
 ## How the numbers were found
 
@@ -42,9 +42,11 @@ The loop is his, with small changes to five of the eight poses (at most @@MOVED@
 
 1. **Waiting poses.** Each of the eight loop poses was tried as a resting place for pens at every angle.
 2. **Centring poses and starting rows.** CMA-ES, one range of pen angles at a time. The score is how close the pen is to a steady spin 1.4 s after the loop starts.
-3. **Loop.** One pose at a time: spinning pens are slid, tilted and pushed, and should be back in place half a turn later.
-4. **Catching poses, on the drops that fail.** By now about 1% of the drops failed, so random practice drops hardly showed the problem. The search therefore repeated the failing drops in every trial. It also stopped each trial before the loop: from there success depends only on where the pen lies, and a map of a few thousand simulated pens tells good places from bad ones. @@MINE@@
-5. **Aim.** Most pens that still fell had landed more than 12 mm off along themselves. One reading gives the place to about 5 mm, so the program shifts both poses in proportion to it. @@AIM@@
+3. **Catching poses, on the drops that fail.** By now about 1% of the drops failed, so random practice drops hardly showed the problem. The search therefore repeated the failing drops in every trial. It also stopped each trial before the loop: from there success depends only on where the pen lies, and a map of a few thousand simulated pens tells good places from bad ones. In one range of angles this cut the failures from 1.44% to 0.17%.
+4. **Aim.** Pens released more than 9 mm off along themselves were still lost 2.4 times as often as the others. The first reading gives the place to about 5 mm, so the program shifts both poses in proportion to it. On the same 8,192 drops the failures fell from 0.93% to 0.63%.
+5. **Loop, on pens in trouble.** About one pen in 250 was lost per minute of spinning, far too few to learn from. So the practice pens were put into the states that came before those losses: slid 13 to 27 mm along themselves, lagging behind the hand, or badly caught. Small random changes to all 176 numbers were tried forwards and backwards on the same pens, and kept if they helped on other pens.
+
+Two warnings. Step 5 can fool you: one loop that brought sliding pens back better than any other dropped five times as many in the full minute, because it had lost something else. Only full 60-second runs settle it. And the numbers were found with earlier versions of these scripts, with some choices by hand; the steps have not been repeated from scratch.
 
 Practice drops used other seeds than the table, and half of them used the thicker pen. The seeds from 2,000,000 were run once, after the program was finished@@SEEDNOTE@@.
 
