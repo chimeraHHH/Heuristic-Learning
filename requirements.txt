@@ -1,4 +1,6 @@
 mujoco==3.15.0
 numpy==2.2.6
-cma==4.6.0  # repair.py only
+cma==4.6.0  # repair.py and pen/train.py
+scipy==1.18.1  # pen/train.py only
+pillow==13.0.0  # pen/video.py only
 pytest
