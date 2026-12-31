@@ -121,7 +121,8 @@ def main():
             passed = sum(ok for _, ok in result.values())
             low, high = interval(passed, len(seeds))
             size, rate = len(program.read_bytes()), passed / len(seeds)
-            print(f"  {program.name:14s} {size:5d} bytes  {passed}/{len(seeds)} = {rate:.1%}  (95% interval {low:.1%} to {high:.1%})", flush=True)
+            text = f"{passed}/{len(seeds)} = {rate:.1%}  (95% interval {low:.1%} to {high:.1%})"
+            print(f"  {program.name:14s} {size:5d} bytes  {text}", flush=True)
             failed = [str(seed) for seed, (_, ok) in result.items() if not ok]
             if 0 < len(failed) <= 20:
                 print("    failed seeds: " + " ".join(failed))

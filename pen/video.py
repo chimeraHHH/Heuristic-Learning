@@ -22,7 +22,8 @@ from check import ORIGINAL, fetch, score
 
 HERE = Path(__file__).resolve().parent
 FPS, WIDTH, HEIGHT = 30, 1920, 1080
-BACK, PANEL, INK, SOFT, GOOD, BAD = (14, 17, 22), (27, 32, 40), (236, 240, 245), (150, 160, 172), (96, 211, 148), (240, 96, 88)
+BACK, PANEL, INK, SOFT = (14, 17, 22), (27, 32, 40), (236, 240, 245), (150, 160, 172)
+GOOD, BAD = (96, 211, 148), (240, 96, 88)
 FIRST_SEED, TILES, COLUMNS, TILE = 845230, 128, 12, (78, 82)
 LOOK = (-0.09, 0.0, 0.15)
 PEN, TIP = (1.0, 0.72, 0.16, 1.0), (0.95, 0.22, 0.2, 1.0)
@@ -39,7 +40,8 @@ def scene():
     if not SCENES:
         with np.load(ORIGINAL / "scene.npz") as data:
             model = mujoco.MjModel.from_binary_path("hand.mjb", {"hand.mjb": data["mjb"].tobytes()})
-            SCENES.update(model=model, data=mujoco.MjData(model), friction=(data["static"], data["dynamic"], data["speed"].item()))
+            friction = data["static"], data["dynamic"], data["speed"].item()
+            SCENES.update(model=model, data=mujoco.MjData(model), friction=friction)
         model.geom_matid[:], model.geom_rgba[:, :3] = -1, (0.72, 0.76, 0.82)  # colours only, the physics stays
         model.geom_rgba[model.body_geomadr[model.nbody - 1]] = PEN
         model.geom_rgba[model.geom_bodyid == 0, 3] = 0
@@ -134,8 +136,8 @@ def wall(job):
         alive = int((fell[side] > now).sum())
         draw.text((left + 6, 14), name, font=font(34, True), fill=INK)
         draw.text((left + 6, 60), note, font=font(21), fill=SOFT)
-        score = f"{alive} / {TILES}"
-        draw.text((left + 940 - draw.textlength(score, font(58, True)), 18), score, font=font(58, True), fill=GOOD if alive >= 0.985 * TILES else BAD)
+        count, colour = f"{alive} / {TILES}", GOOD if alive >= 0.985 * TILES else BAD
+        draw.text((left + 940 - draw.textlength(count, font(58, True)), 18), count, font=font(58, True), fill=colour)
         for i in range(TILES):
             tile = picture(positions[side][i], (2 * TILE[0], 2 * TILE[1]), 0.36).resize(TILE, Image.LANCZOS)
             if fell[side][i] <= now:
@@ -153,7 +155,7 @@ def main():
     parser.add_argument("--program", type=Path, default=HERE / "spin.py")
     parser.add_argument("--seed", type=int, default=FIRST_SEED, help="the drop shown up close")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
-    parser.add_argument("--still", type=Path, help="only save two frames to this folder")
+    parser.add_argument("--still", type=Path, help="also save two frames to this folder")
     args = parser.parse_args()
     fetch()
     original = ORIGINAL / "365b.py"
@@ -161,7 +163,10 @@ def main():
     times = np.concatenate((np.arange(0, 6, 1 / FPS), np.arange(6, 60, 6 / FPS), [59.99]))
     close = np.arange(0, 7, 1 / FPS)
     seeds = list(range(FIRST_SEED, FIRST_SEED + TILES))
-    labels = [(f"Original, {original.stat().st_size} bytes", "Jiayi Weng's program"), (f"This program, {args.program.stat().st_size} bytes", "catch, centre, then spin")]
+    labels = [
+        (f"Original, {original.stat().st_size} bytes", "Jiayi Weng's program"),
+        (f"This program, {args.program.stat().st_size} bytes", "catch, centre, then spin"),
+    ]
     with Pool(args.jobs) as pool:
         near, _ = record((args.program, args.seed, close))
         both = [pool.map(record, [(p, s, times) for s in seeds], chunksize=2) for p in (original, args.program)]
@@ -169,7 +174,8 @@ def main():
         fell = [np.array([b for _, b in rows]) for rows in both]
         for program, down in zip((original, args.program), fell):
             official = score(program, seeds, jobs=args.jobs)
-            assert [bool(d == np.inf) for d in down] == [official[s][1] for s in seeds], "does not agree with the official evaluator"
+            same = [bool(d == np.inf) for d in down] == [official[s][1] for s in seeds]
+            assert same, "does not agree with the official evaluator"
         first = [(near[i], t, code, args.program.stat().st_size) for i, t in enumerate(close)]
         second = [([paths[0][:, i], paths[1][:, i]], fell, t, labels, 1 if t < 6 else 6) for i, t in enumerate(times)]
         second += [second[-1]] * (2 * FPS)
@@ -177,9 +183,9 @@ def main():
             args.still.mkdir(parents=True, exist_ok=True)
             Image.fromarray(close_up(first[60])).save(args.still / "close_up.png")
             Image.fromarray(wall(second[-1])).save(args.still / "wall.png")
-            return
-        command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-"]
-        command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21", "-preset", "slow", "-movflags", "+faststart", str(args.out)]
+        command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24"]
+        command += ["-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p"]
+        command += ["-crf", "21", "-preset", "slow", "-movflags", "+faststart", str(args.out)]
         encoder = subprocess.Popen(command, stdin=subprocess.PIPE)
         for draw, frames in ((close_up, first), (wall, second)):
             for frame in pool.imap(draw, frames, chunksize=2):

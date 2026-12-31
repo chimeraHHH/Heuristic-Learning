@@ -108,7 +108,7 @@ def plans_of(numbers, eyes, ticks):
 
 class Orbit:
     """Where the pen is during a steady spin: its place, its angle relative to the hand and its tilt, for 24
-    moments of the loop. Measured on pens that the original program keeps spinning."""
+    moments of the loop. Measured on pens that this loop keeps spinning."""
 
     def __init__(self, loop, rng, n=192, ticks=260):
         start, eyes = random_drops(n, rng)
@@ -454,11 +454,12 @@ def troubles(numbers, usual, rng):
 
 def tune_loop(numbers, usual, rng, minutes, pairs=200, pens=50):
     """Changes all eight poses at once. Each step tries many small random changes, each of them forwards and
-    backwards on the same pens, and goes a little way along the average of those that helped, if that helps other pens too."""
-    deadline = monotonic() + 60 * minutes
+    backwards on the same pens, and goes a little way along the average of those that helped, if that helps
+    other pens too."""
     groups, loop, slope = troubles(numbers, usual, rng), np.array(numbers["loop"]), 0
     now = {name: g.cost([loop] * 1200, rng.integers(0, len(g.state), 1200), usual).mean() for name, g in groups.items()}
     print("    cost now: " + ", ".join(f"{name} {v:.2f}" for name, v in now.items()), flush=True)
+    deadline = monotonic() + 60 * minutes
     while monotonic() < deadline:
         change, gain = STEP * rng.choice([-1, 0, 0, 1], (pairs, 8, JOINTS)), np.zeros(pairs)
         for name, g in groups.items():
@@ -507,8 +508,8 @@ def main():
         test(json.loads(args.file.read_text()))
         return
     original = original_loop()
-    orbit = Orbit(original, np.random.default_rng(1))
     if args.step == "wait":
+        orbit = Orbit(original, np.random.default_rng(1))
         table = wait_table(original, orbit, np.random.default_rng(args.seed))
         print("success (%) when the hand waits in pose p of the loop, by pen angle in steps of 11.25 degrees")
         for p, line in enumerate(table):
@@ -527,7 +528,7 @@ def main():
         tune_loop(numbers, usual_path(numbers, rng), rng, args.minutes)
         args.file.write_text(json.dumps(numbers))
         return
-    tune = {"centre": tune_centre, "catch": tune_catch}[args.step]
+    tune, orbit = {"centre": tune_centre, "catch": tune_catch}[args.step], Orbit(np.array(numbers["loop"]), np.random.default_rng(1))
     for s in args.only:
         print(f"sector {s}", flush=True)
         seed = 100 * args.seed + s
