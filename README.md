@@ -1,5 +1,9 @@
 # 转笔：改进的程序和测试底座
 
+English: [the 995-byte program and how it works](pen/README.md)
+
+[![机器手在控制它的代码上方转笔，点开看影片](pen/film.zh.webp)](pen/film.zh.mp4)
+
 任务是让宇树 Dex5-S 右手接住一支落下的笔，再让它转满一分钟，只用 CPU 跑 MuJoCo，不用神经网络。起点是翁家翌的 [365 字节程序](https://github.com/Trinkle23897/beating-neural-nets/tree/main/unitree)。仓库里有两样东西：
 
 - **改进的程序 [`pen/spin.py`](pen/README.zh.md)**，995 字节。
@@ -15,7 +19,7 @@
 |  | 17.6 毫米 | 863/1024 (84.3%) | 893/1024 (87.2%) | **1012/1024 (98.8%)** |
 | 新的 512 次，落点散布大 1.5 倍 | 16 毫米 | 350/512 (68.4%) |  | **460/512 (89.8%)** |
 
-这些都是用原作者的评测器跑的，只有最后一行把落点的散布改大了。原程序的失败大多在开头，所以改进版先接住、摆正，再开始转。做法、复核命令和对比视频见 [pen/README.zh.md](pen/README.zh.md)（[English](pen/README.md)）。
+这些都是用原作者的评测器跑的，只有最后一行把落点的散布改大了。原程序的失败大多在开头，所以改进版先接住、摆正，再开始转。一段 42 秒的[影片](pen/film.zh.mp4)讲了原理；做法和复核命令见 [pen/README.zh.md](pen/README.zh.md)（[English](pen/README.md)）。
 
 ## 测试底座：跑起来
 
@@ -184,7 +188,7 @@ GAIN=0.03 python stress.py policies/phase_feedback.py --conditions push_0.5
 | `policies/phase_feedback.py` | 带反馈的策略示例 |
 | `scene/dex5s_pen.xml` | 手和笔的 MuJoCo 模型 |
 | `scene/build_from_unitree.py` | 从宇树公开仓库重新生成上面的模型 |
-| `pen/` | 改进的程序 `spin.py`、复核脚本 `check.py`、训练和打包代码、对比视频，见 [pen/README.zh.md](pen/README.zh.md) |
+| `pen/` | 改进的程序 `spin.py`、复核脚本 `check.py`、训练和打包代码、影片和做影片的代码（`film/`），见 [pen/README.zh.md](pen/README.zh.md) |
 | `results/` | 每一次落笔的结果，以及调参结果 |
 | `tests/` | 测试，运行 `pytest -q` |
 

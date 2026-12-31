@@ -359,13 +359,15 @@ class How(Hero):
             (self.LOOK, "1", ("Look once", "只看一眼"),
              ("Six numbers: where the pen is, which way it points.", "6 个数：笔在哪里、朝哪个方向"),
              ("The direction picks the columns. It never looks again.", "方向决定用哪几列，之后再也不看")),
-            (self.CATCH, "2", ("Catch", "接住"), ("One pose, held for 0.48 s", "一个手势，保持 0.48 秒")),
+            (self.CATCH, "2", ("Catch", "接住"),
+             ("One pose, held for 0.48 s.", "一个手势，保持 0.48 秒"),
+             ("The fingers reach toward where the pen was seen.", "看到笔偏哪边，手指就往哪边多伸一点")),
             (self.CENTRE, "3", ("Centre", "摆正"),
              ("A second pose moves the pen", "换一个手势，把笔挪到"),
-             ("to where the spin can take over", "好开始转的位置")),
+             ("to where the spin can take over.", "能开始转的位置")),
             (self.SPIN, "4", ("Spin", "转起来"),
              ("The same 8 poses again and again:", "同样 8 个手势一直重复，"),
-             ("half a turn every 0.96 s", "每 0.96 秒转半圈")),
+             ("half a turn every 0.96 s.", "每 0.96 秒转半圈")),
         )  # fmt: skip
         for i, (start, number, title, *lines) in enumerate(parts):
             end = parts[i + 1][0] if i + 1 < len(parts) else 99

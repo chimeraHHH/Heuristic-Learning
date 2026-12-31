@@ -4,7 +4,7 @@
     git -C unitree_dex5s_pen_spin checkout c94e1e8496f743f469d14475475166b14923747c
     pip install -r requirements.txt -r pen/film/requirements.txt
     python pen/film/hand.py unitree_dex5s_pen_spin        # the hand's meshes, once
-    python pen/film/make.py                               # pen/film.en.mp4 and pen/film.zh.mp4
+    python pen/film/make.py                               # pen/film.en.mp4, pen/film.zh.mp4 and previews
     python pen/film/make.py --height 540 --fps 12 --out draft
     python pen/film/make.py --still how 9 --lang zh       # one picture
 
@@ -147,7 +147,15 @@ def join(height, fps, chinese, path, crf):
     out.stdin.close()
     if out.wait():
         raise SystemExit("ffmpeg failed")
+    preview(path)
     print(f"{path}: {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+def preview(film):
+    """The first shot as a small moving picture for the README."""
+    look = ["-vf", "fps=20,scale=800:-2:flags=lanczos", "-c:v", "libwebp_anim", "-quality", "55", "-loop", "0"]
+    end = str(SHOTS["hook"].seconds - FADE)
+    subprocess.run([*FFMPEG, "-t", end, "-i", str(film), *look, str(film.with_suffix(".webp"))], check=True)
 
 
 def main():
@@ -155,7 +163,9 @@ def main():
     parser.add_argument("--lang", choices=("en", "zh"), help="only this language")
     parser.add_argument("--height", type=int, default=1080)
     parser.add_argument("--fps", type=int, default=60)
-    parser.add_argument("--crf", type=int, default=20, help="quality of the finished films, lower is better")
+    parser.add_argument(
+        "--crf", type=int, default=26, help="smaller is better and bigger: 26 gives 19 MB, 20 gives 38 MB"
+    )
     parser.add_argument("--fresh", action="store_true", help="do not use pictures of an earlier run")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 1) // 2))
     parser.add_argument("--out", type=Path, default=HERE.parent / "film", help="without .en.mp4 or .zh.mp4")

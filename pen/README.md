@@ -4,6 +4,10 @@
 
 [`spin.py`](spin.py) catches a falling pen with Unitree's 22-joint Dex5-S hand and keeps it spinning, in simulation. It is one line of Python with all its numbers inside. There is no neural net, and it never looks at the pen again after the first reading. It runs unchanged in [Jiayi Weng's evaluator](https://github.com/Trinkle23897/beating-neural-nets/tree/main/unitree).
 
+[![A robot hand spins a pen above the code that controls it](film.en.webp)](film.en.mp4)
+
+This is the start of [the film](film.en.mp4) (42 s, no sound). It shows how the one line moves a hand and where the original loses its pens. [`compare.mp4`](compare.mp4) is the plain comparison: all 128 public drops, side by side.
+
 | Drops | Pen | Original `365b.py` | `365b-thick.py` | **`spin.py`** |
 |---|---|---|---|---|
 | 128 public drops | 16 mm | 111/128 (86.7%) |  | **128/128 (100.0%)** |
@@ -13,8 +17,6 @@
 | 512 new drops, spread 1.5x wider | 16 mm | 350/512 (68.4%) |  | **460/512 (89.8%)** |
 
 All programs in a row got the same drops. A drop passes when the hand touches the pen, keeps it off the floor for 60 seconds and turns it at least 10 times. `365b-thick.py` is the version he tuned for the thicker pen; `spin.py` is one program for both pens. The last row changes one thing in the evaluator, how far the drops are spread (`--wider 1.5`).
-
-[![The 128 public drops side by side](wall.png)](compare.mp4)
 
 ## Check it
 
@@ -37,8 +39,10 @@ The main problem was never the spinning. It was the start: of the 17 public drop
 This program brings the pen to rest first:
 
 1. **Catch** (0.48 s). The angle of the pen picks one of eight poses. The fingers also reach a little toward the side on which the pen was seen.
-2. **Centre** (0.48 s). A second pose moves the pen toward the middle and lays it down the same way every time.
+2. **Centre** (0.48 s). A second pose moves the pen to where the loop can take it over.
 3. **Spin.** The loop starts at the row that fits this place and repeats: eight poses of 0.12 s, half a turn of the pen per round.
+
+Waiting for the pen matters most. On 1,024 practice drops the program loses 4 pens in the first five seconds. Without the centre pose it loses 14, without the catch pose 40 (the other pose then lasts twice as long). If the loop starts at once, with the pen still in the air, it loses 634 (its starting rows were tuned for a pen at rest). `steps.py` repeats this test.
 
 The loop is his, with small changes to all eight poses (at most 0.124 rad in any joint). Once the start worked, pens lost in mid-spin became a third of the failures, and nearly all of them went the same way: the pen slides along itself until one end tips off the hand. The changed poses pull it back sooner. On the new drops this shows only with the thicker pen: 5 of 1,024 pens were lost after their second turn, against 29 with the original. With the 16 mm pen the two are level (5 and 4).
 
@@ -82,6 +86,10 @@ The same 128 public drops in other conditions, on [my own test bench](../stress.
 | several contact points per pair of bodies (`multiccd`) | 15/128 (12%) | 20/128 (16%) |
 | random pushes, 0.25 of Unitree's training strength | 95/128 (74%) | 122/128 (95%) |
 | random pushes, 0.5 of it | 13/128 (10%) | 40/128 (31%) |
+
+## The film
+
+Hands and pens in the film move as recorded from his simulation. The recording stops with an error if a pen falls that his evaluator passed, or the reverse. It is drawn with the renderer that comes with MuJoCo 3.15, on the CPU. The commands are at the top of [`film/make.py`](film/make.py).
 
 ## Credits
 
