@@ -185,7 +185,7 @@ def main():
             Image.fromarray(wall(second[-1])).save(args.still / "wall.png")
         command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24"]
         command += ["-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p"]
-        command += ["-crf", "21", "-preset", "slow", "-movflags", "+faststart", str(args.out)]
+        command += ["-crf", "28", "-preset", "slow", "-movflags", "+faststart", str(args.out)]
         encoder = subprocess.Popen(command, stdin=subprocess.PIPE)
         for draw, frames in ((close_up, first), (wall, second)):
             for frame in pool.imap(draw, frames, chunksize=2):
