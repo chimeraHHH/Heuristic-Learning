@@ -1,0 +1,4 @@
+# Only for the film, on top of requirements.txt in the main folder.
+opencv-python-headless==5.1.0.95
+usd-core==26.11  # hand.py reads Unitree's model of the hand
+fast-simplification==0.2.0  # hand.py makes a light version of it

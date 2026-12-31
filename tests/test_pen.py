@@ -89,6 +89,18 @@ def test_practice_drops_are_distributed_like_the_official_ones(train):
         assert np.abs(x.mean(0) - y.mean(0)).max() < 0.06 and np.allclose(x.std(0), y.std(0), rtol=0.06)
 
 
+def test_leaving_out_a_step(play):
+    from steps import TICKS, WITHOUT, plan
+
+    intro, loop = (np.array(rows) for rows in play(eye(0.7)))
+    plans = {name: plan(steps(intro[:24], intro[24:]), loop) for name, steps in WITHOUT.items()}
+    assert {len(rows) for rows in plans.values()} == {TICKS}
+    assert (plans["nothing"][:144] == np.concatenate((intro, loop, loop))).all()
+    assert (plans["the centre pose"][:48] == intro[0]).all() and (plans["the catch pose"][:48] == intro[24]).all()
+    for name, wait in (("the centre pose", 48), ("the centre pose and its time", 24), ("both, the loop starts at once", 0)):
+        assert (plans[name][wait : wait + 48] == loop).all()
+
+
 def test_wider_changes_only_the_drop_ranges(tmp_path):
     copy = check.wider_evaluator(tmp_path, 2).read_text(encoding="utf-8").splitlines()
     original = (check.ORIGINAL / "eval.py").read_text(encoding="utf-8").splitlines()
